@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="340" viewBox="0 0 1200 340" role="img" aria-labelledby="title desc">
+  <title id="title">voice-form-fill — 语音与文本，自然填写表单</title>
+  <desc id="desc">一个基于 Vue 3 的智能填表组件，通过流式大模型输出将自然语言回填为结构化表单。</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#08182f"/>
+      <stop offset="0.55" stop-color="#0f3b78"/>
+      <stop offset="1" stop-color="#1769c2"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#60d4ff"/>
+      <stop offset="1" stop-color="#5b8cff"/>
+    </linearGradient>
+    <radialGradient id="glowA" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#54c8ff" stop-opacity=".42"/>
+      <stop offset="1" stop-color="#54c8ff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowB" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#8b7dff" stop-opacity=".35"/>
+      <stop offset="1" stop-color="#8b7dff" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" fill="none" stroke="#ffffff" stroke-opacity=".055" stroke-width="1"/>
+    </pattern>
+    <filter id="cardShadow" x="-20%" y="-20%" width="140%" height="160%">
+      <feDropShadow dx="0" dy="18" stdDeviation="18" flood-color="#020817" flood-opacity=".38"/>
+    </filter>
+    <filter id="micShadow" x="-60%" y="-60%" width="220%" height="220%">
+      <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#0a1f44" flood-opacity=".42"/>
+    </filter>
+    <clipPath id="clip">
+      <rect width="1200" height="340" rx="26"/>
+    </clipPath>
+    <g id="mic">
+      <rect x="-7" y="-21" width="14" height="25" rx="7" fill="#ffffff"/>
+      <path d="M-14-5c0 8 6 14 14 14S14 3 14-5" fill="none" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round"/>
+      <path d="M0 9v8M-8 17h16" fill="none" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round"/>
+    </g>
+  </defs>
+
+  <g clip-path="url(#clip)">
+    <rect width="1200" height="340" fill="url(#bg)"/>
+    <rect width="1200" height="340" fill="url(#grid)"/>
+    <circle cx="1040" cy="46" r="270" fill="url(#glowA)"/>
+    <circle cx="700" cy="330" r="230" fill="url(#glowB)"/>
+    <path d="M0 296C190 252 330 318 520 286s330-96 680-26v80H0z" fill="#ffffff" opacity=".035"/>
+  </g>
+
+  <g font-family="'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Helvetica Neue', Arial, sans-serif">
+    <text x="72" y="92" fill="#8dc7ff" font-size="14" font-weight="700" letter-spacing="3.2">VUE 3 · SMART FORM AUTOFILL</text>
+    <text x="70" y="169" fill="#ffffff" font-size="62" font-weight="750" letter-spacing="-2">voice-form-fill</text>
+    <text x="72" y="218" fill="#dbeafe" font-size="25" font-weight="400">语音与文本，自然填写表单</text>
+
+    <g font-size="15" font-weight="600" fill="#e0eeff">
+      <rect x="72" y="253" width="122" height="38" rx="19" fill="#ffffff" fill-opacity=".1" stroke="#ffffff" stroke-opacity=".22"/>
+      <text x="133" y="277" text-anchor="middle">Vue 3 组件</text>
+      <rect x="206" y="253" width="122" height="38" rx="19" fill="#ffffff" fill-opacity=".1" stroke="#ffffff" stroke-opacity=".22"/>
+      <text x="267" y="277" text-anchor="middle">流式回填</text>
+      <rect x="340" y="253" width="138" height="38" rx="19" fill="#ffffff" fill-opacity=".1" stroke="#ffffff" stroke-opacity=".22"/>
+      <text x="409" y="277" text-anchor="middle">多模型支持</text>
+    </g>
+
+    <g filter="url(#cardShadow)">
+      <rect x="790" y="51" width="348" height="238" rx="24" fill="#ffffff"/>
+    </g>
+    <circle cx="816" cy="79" r="4.5" fill="#ff8d7a"/>
+    <circle cx="831" cy="79" r="4.5" fill="#ffd166"/>
+    <circle cx="846" cy="79" r="4.5" fill="#65d49a"/>
+    <rect x="882" y="75" width="92" height="8" rx="4" fill="#e2e8f0"/>
+    <g>
+      <text x="814" y="116" fill="#6b7a90" font-size="11" font-weight="700" letter-spacing="1.5">智能填表</text>
+      <rect x="966" y="106" width="148" height="14" rx="7" fill="#eff6ff"/>
+      <circle cx="976" cy="113" r="3" fill="#1989fa"/>
+      <text x="986" y="117" fill="#2563b8" font-size="10.5" font-weight="600">正在实时回填</text>
+
+      <rect x="812" y="132" width="304" height="39" rx="10" fill="#f8fafc" stroke="#e2e8f0"/>
+      <text x="825" y="156" fill="#64748b" font-size="12.5">姓名</text>
+      <rect x="888" y="142" width="112" height="19" rx="6" fill="#e8f3ff"/>
+      <text x="896" y="155.5" fill="#1d6fd8" font-size="11.5" font-weight="600">陈小明</text>
+      <path d="M1084 149l4 4 7-8" fill="none" stroke="#12b76a" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+
+      <rect x="812" y="180" width="304" height="39" rx="10" fill="#f8fafc" stroke="#e2e8f0"/>
+      <text x="825" y="204" fill="#64748b" font-size="12.5">手机号</text>
+      <rect x="888" y="190" width="138" height="19" rx="6" fill="#e8f3ff"/>
+      <text x="896" y="203.5" fill="#1d6fd8" font-size="11.5" font-weight="600">138 0013 8000</text>
+      <path d="M1084 197l4 4 7-8" fill="none" stroke="#12b76a" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+
+      <rect x="812" y="228" width="304" height="39" rx="10" fill="#f8fafc" stroke="#e2e8f0"/>
+      <text x="825" y="252" fill="#64748b" font-size="12.5">地址</text>
+      <rect x="888" y="238" width="64" height="19" rx="6" fill="#e8f3ff"/>
+      <rect x="958" y="238" width="62" height="19" rx="6" fill="#e8f3ff" opacity=".55"/>
+      <circle cx="1095" cy="247" r="10" fill="#eff6ff"/>
+      <path d="M1095 242v7M1092 247l3 3 3-3" fill="none" stroke="#1989fa" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+
+    <g transform="translate(1114 277)" filter="url(#micShadow)">
+      <circle r="40" fill="url(#accent)"/>
+      <circle r="32" fill="none" stroke="#ffffff" stroke-opacity=".28"/>
+      <use href="#mic" transform="translate(0 -1) scale(.9)"/>
+    </g>
+  </g>
+</svg>

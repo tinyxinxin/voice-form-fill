@@ -1,22 +1,42 @@
-# voice-form-fill
+<p align="center">
+  <img src="./docs/assets/banner.zh-CN.png" alt="voice-form-fill – 语音与文本，自然填写表单。">
+</p>
 
-> 🎤 Vue 3 语音/文本智能填表组件。用自然语言描述内容，大模型自动提取信息并填充到表单字段。
+<p align="center">
+  <a href="#快速开始"><strong>快速开始</strong></a>
+  &nbsp; · &nbsp;
+  <a href="#组件-api"><strong>组件 API</strong></a>
+  &nbsp; · &nbsp;
+  <a href="#进阶用法"><strong>进阶用法</strong></a>
+  &nbsp; · &nbsp;
+  <a href="#贡献"><strong>贡献</strong></a>
+</p>
 
-[![npm version](https://img.shields.io/npm/v/voice-form-fill)](https://www.npmjs.com/package/voice-form-fill)
-[![License](https://img.shields.io/npm/l/voice-form-fill)](LICENSE)
+<p align="center">
+  <a href="https://github.com/tinyxinxin/voice-form-fill/releases/latest"><img src="https://img.shields.io/github/v/release/tinyxinxin/voice-form-fill?color=1989fa" alt="最新版本"></a>
+  <a href="https://www.npmjs.com/package/voice-form-fill"><img src="https://img.shields.io/npm/v/voice-form-fill?color=1989fa" alt="npm 版本"></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/npm/l/voice-form-fill?color=blue" alt="MIT 许可证"></a>
+</p>
 
-[English](./README.md)
+---
 
-## 特性
+<p align="center">一个轻量的 Vue 3 智能填表组件。用语音或文字自然描述信息，大模型会自动提取结构化字段，并在流式响应过程中将它们填入表单。</p>
 
-- **🎤 语音输入** — 内置浏览器 Web Speech API（免费）+ 讯飞语音识别（中文优化）
-- **🤖 多模型支持** — DeepSeek、OpenAI 及任何 OpenAI 兼容接口（Ollama、vLLM 等）
-- **🧩 插件式架构** — LLM/STT 采用策略模式，轻松扩展
-- **📦 零依赖** — 仅 Vue 3 作为 peer 依赖，全部使用浏览器原生 API
-- **🎨 精美 UI** — 悬浮麦克风按钮、底部面板、录音/文本双模式、过渡动画
-- **⚡ 流式响应** — LLM 逐 token 实时增量回填表单字段，支持打字机动画
-- **🔌 框架无关核心** — 核心提取/填充逻辑不依赖 Vue
-- **📘 完整 TypeScript** — 类型声明齐全
+<p align="center">
+  <a href="./README.md">English</a> ·
+  <a href="./README.zh-CN.md">简体中文</a>
+</p>
+
+## 主要功能
+
+1. 🎤 **语音或文本输入** — 内置浏览器 Web Speech API（免费，支持 Chrome/Edge）和面向中文优化的讯飞语音识别，也可以切换到文本标签页。
+2. 🧩 **可插拔的适配器** — 支持 DeepSeek、OpenAI 以及任何 OpenAI 兼容接口，如 Ollama、vLLM。无需改动核心即可接入自定义 LLM 或语音适配器。
+3. ⚡ **流式实时填表** — 大模型每输出一段内容，对应字段就会即时回填，并支持打字机动画。在文本标签页关闭 **Streaming** 可切换为非流式请求。
+4. 🛑 **可取消、可观测** — 关闭面板、点击 **Cancel** 或卸载组件即可中止请求。网络、HTTP、SSE 和 JSON 解析错误会通过 `fill-error` 事件和面板反馈，不会被静默吞掉。
+5. 📝 **灵活的表单数据结构** — 支持带 `childrenList` 的嵌套结构或扁平对象。流式输出期间，扁平对象的字段会实时写回原对象。
+6. 🔌 **框架无关的核心** — 字段提取、匹配和回填逻辑不依赖 Vue，并附带完整的 TypeScript 类型声明。
+7. 🎨 **开箱即用的界面** — 悬浮麦克风按钮、带语音和文本标签页的底部面板、提交前可编辑的语音识别结果，以及可自定义的插槽。
+8. 📦 **零运行时依赖** — 仅 Vue 3 作为 peer 依赖，其余功能均使用浏览器原生 API。
 
 ## 快速开始
 
@@ -64,6 +84,17 @@ function onComplete(result) {
 </script>
 ```
 
+在本地运行内置演示：
+
+```bash
+git clone https://github.com/tinyxinxin/voice-form-fill
+cd voice-form-fill
+pnpm install
+pnpm dev
+```
+
+在本地 `.env` 文件中配置 `VITE_DEEPSEEK_API_KEY` 即可试用演示，请勿提交你的密钥。
+
 ## 配置说明
 
 ### LLM 适配器
@@ -82,7 +113,7 @@ function onComplete(result) {
   :llm-config="{ model: 'gpt-4o' }"
 />
 
-<!-- Ollama / 本地模型 -->
+<!-- Ollama / 本地模型（API Key 可留空） -->
 <VoiceFormFill
   llm-adapter="generic"
   api-key=""
@@ -114,6 +145,25 @@ function onComplete(result) {
 <VoiceFormFill stt-adapter="none" />
 ```
 
+## 支持的提供商
+
+### LLM 服务
+
+| 提供商 | 适配器 | 说明 |
+|--------|--------|------|
+| DeepSeek | `deepseek` | 默认选项，推荐中文场景 |
+| OpenAI | `openai` | 支持 OpenAI 对话模型 |
+| Ollama（本地部署） | `generic` | API Key 可留空 |
+| vLLM、LocalAI 及其他 OpenAI 兼容接口 | `generic` | 配置 `llmConfig.baseUrl` 和 `model` |
+
+### 语音转文本服务
+
+| 提供商 | 适配器 | 说明 |
+|--------|--------|------|
+| Web Speech API | `web-speech` | 免费，需 Chrome/Edge |
+| 讯飞语音识别 | `xunfei` | 需配置 `appId` 和 `wsUrl` |
+| 纯文本模式 | `none` | 打开面板后直接进入文本标签页 |
+
 ## 组件 API
 
 ### Props
@@ -122,13 +172,13 @@ function onComplete(result) {
 |------|------|--------|------|
 | `formData` | `Record<string, any>[] \| Record<string, any>` | — | 表单数据，支持 `childrenList` 嵌套结构或扁平对象；扁平对象会实时写回 |
 | `apiKey` | `string` | — | LLM API Key；使用 `generic` 本地模型时可留空 |
-| `title` | `string` | `'语音填表'` | 面板标题 |
+| `title` | `string` | `'Voice Form Fill'` | 面板标题 |
 | `llmAdapter` | `'deepseek' \| 'openai' \| 'generic'` | `'deepseek'` | LLM 提供商 |
 | `llmConfig` | `{ baseUrl?, model?, temperature?, maxTokens? }` | — | LLM 配置选项 |
 | `sttAdapter` | `'web-speech' \| 'xunfei' \| 'none'` | `'web-speech'` | 语音识别提供商 |
-| `sttConfig` | `object` | — | STT 配置选项 |
+| `sttConfig` | `object` | — | STT 配置选项（`lang`、`continuous`、`interimResults`、`xunfei`） |
 | `textInput` | `boolean` | `true` | 显示文本输入标签页 |
-| `visible` | `boolean` | `false` | 面板可见性（支持 v-model） |
+| `visible` | `boolean` | `false` | 面板可见性（支持 `v-model`） |
 | `debug` | `boolean` | `false` | 启用调试日志 |
 
 ### 事件
@@ -145,17 +195,17 @@ function onComplete(result) {
 
 | 插槽 | 参数 | 说明 |
 |------|------|------|
-| `trigger` | `{ toggle, recording, visible }` | 替换默认触发按钮（使用自定义 trigger 时不再渲染默认按钮） |
+| `trigger` | `{ toggle, recording, visible }` | 替换默认触发按钮 |
 | `header` | `{ title, close }` | 替换默认面板头部 |
 | `result` | `{ data, success, failed, loading, reset }` | 替换默认结果展示，`data` 为 `{ success, failed } \| null` |
 
 ### 交互与错误处理
 
-- **确认后填充**：语音转写完成后，文本会保留在语音标签页的可编辑框中，点击 **Fill Form** 才会发起填充。
-- **取消请求**：关闭面板、卸载组件或点击流式输出区的 **Cancel** 会中止在途请求，并停止打字机动画。
-- **流式错误**：网络错误、HTTP 错误、无效 SSE 或无法解析的 JSON 会通过 `fill-error` 事件和界面错误提示反馈，不会伪装成成功结果。
-- **动态配置**：修改 `apiKey`、`llmAdapter`、`llmConfig` 等属性后，下一次请求立即使用新配置，无需重新挂载组件。
-- **非流式模式**：文本模式下关闭 **Streaming** 开关即可使用非流式填充。
+- **确认后填充** — 语音转写完成后，文本会保留在语音标签页的可编辑框中，点击 **Fill Form** 才会发起填充。
+- **取消请求** — 关闭面板、卸载组件或点击 **Cancel** 会中止在途请求，并停止打字机动画。
+- **流式错误** — 网络错误、HTTP 错误、无效 SSE 或无法解析的 JSON 会通过 `fill-error` 事件和界面错误提示反馈，不会伪装成成功结果。
+- **动态配置** — 修改 `apiKey`、`llmAdapter`、`llmConfig` 等属性后，下一次请求立即使用新配置，无需重新挂载组件。
+- **非流式模式** — 在文本标签页关闭 **Streaming** 开关即可使用非流式填充。
 
 ### 调试日志
 
@@ -194,6 +244,17 @@ const { loading, result, error, execute } = useVoiceFormFill({
 await execute('姓名张三，手机号13800138000')
 ```
 
+`llmAdapter`、`apiKey`、`baseUrl`、`model`、`temperature` 和 `maxTokens` 均支持 ref 或 getter，并在每次执行时读取最新值。`onFieldFilled` 会在单个字段回填后触发，返回的 `cancel()` 会中止当前请求。
+
+```typescript
+const { loading, result, streamText, executeStream, cancel } = useVoiceFormFill({
+  llmAdapter: () => adapter.value,
+  apiKey: () => apiKey.value,
+  formData: () => formData,
+  onFieldFilled: (label, value) => console.log('已回填', label, value),
+})
+```
+
 ### 使用核心模块（不依赖 Vue）
 
 ```typescript
@@ -212,7 +273,7 @@ const result = await processVoiceFill(
 
 核心函数额外支持 `temperature`、`maxTokens`、`signal`（AbortSignal）和 `onFieldFilled(label, value)` 回调。传入已中止的 `signal` 会抛出 `AbortError`。
 
-#### 流式填充（实时回填）
+### 流式填充（实时回填）
 
 ```typescript
 import { processVoiceFillStream, DeepSeekAdapter } from 'voice-form-fill'
@@ -233,7 +294,7 @@ const result = await processVoiceFillStream(
 ### 自定义 LLM 适配器
 
 ```typescript
-import type { LLMAdapter, LLMCallOptions } from 'voice-form-fill'
+import type { LLMAdapter, LLMCallOptions, StreamCallbacks } from 'voice-form-fill'
 
 class MyCustomAdapter implements LLMAdapter {
   readonly name = 'my-adapter'
@@ -242,6 +303,7 @@ class MyCustomAdapter implements LLMAdapter {
 
   async call(options: LLMCallOptions): Promise<Record<string, unknown>> {
     // 在这里实现非流式调用逻辑
+    return {}
   }
 
   async callStream(
@@ -256,28 +318,7 @@ class MyCustomAdapter implements LLMAdapter {
 }
 ```
 
-`callStream` 可以返回完整 mapping，也可以通过 `callbacks.onComplete` 提供。若两者都未提供，核心层会尝试解析已收到的 `onToken` 文本。`onField` 只应在字段值完整后触发；嵌套对象/数组不会在流中途被部分回填。
-
-### 组合式 API 的取消与响应式配置
-
-`useVoiceFormFill` 的 `llmAdapter`、`apiKey`、`baseUrl`、`model`、`temperature`、`maxTokens` 均支持 ref 或 getter，并在每次执行时读取最新值。新增 `onFieldFilled` 回调，返回的 `cancel()` 会中止当前请求。
-
-```typescript
-const { loading, result, streamText, executeStream, cancel } = useVoiceFormFill({
-  llmAdapter: () => adapter.value,
-  apiKey: () => apiKey.value,
-  formData: () => formData,
-  onFieldFilled: (label, value) => console.log('已回填', label, value),
-})
-```
-
-### 开发与测试
-
-```bash
-npm run typecheck
-npm run test
-npm run build
-```
+`callStream` 可以返回完整 mapping，也可以通过 `callbacks.onComplete` 提供。若两者都未提供，核心层会尝试解析已收到的 `onToken` 文本。`onField` 只应在字段值完整后触发；嵌套对象和数组不会在流中途被部分回填。
 
 ## 浏览器支持
 
@@ -286,6 +327,29 @@ npm run build
 | Web Speech API | ✅ | ✅ | ✅ | ❌ |
 | 讯飞语音识别 | ✅ | ✅ | ✅ | ✅ |
 | 文本输入 | ✅ | ✅ | ✅ | ✅ |
+
+## 贡献
+
+欢迎任何 Issues/Pull Requests！只需要将你的更改提交到此项目 ：)
+
+### 如何贡献
+
+你可以通过反馈问题、审核 Pull Request，或改进文档和示例来贡献。对于新功能的添加，请先通过 Issue 讨论方案。
+
+### 开发环境
+
+本项目使用 `pnpm` 管理依赖，并使用 `vitest` 运行测试。目前尚未配置 ESLint。
+
+```bash
+git clone https://github.com/tinyxinxin/voice-form-fill
+cd voice-form-fill
+pnpm install
+pnpm test
+pnpm run typecheck
+pnpm run build
+```
+
+如需运行可编辑的实时演示，请执行 `pnpm dev`，并在 `.env` 中将密钥配置为 `VITE_DEEPSEEK_API_KEY`。
 
 ## License
 

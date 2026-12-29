@@ -1,26 +1,47 @@
-# voice-form-fill
+<p align="center">
+  <img src="./docs/assets/banner.png" alt="voice-form-fill – Voice &amp; text to structured forms.">
+</p>
 
-> 🎤 Voice/text-to-form auto-filling component for Vue 3. Speak or type natural language, and an LLM extracts structured data to fill form fields.
+<p align="center">
+  <a href="#quick-start"><strong>Quick Start</strong></a>
+  &nbsp; · &nbsp;
+  <a href="#component-api"><strong>Component API</strong></a>
+  &nbsp; · &nbsp;
+  <a href="#advanced-usage"><strong>Advanced Usage</strong></a>
+  &nbsp; · &nbsp;
+  <a href="#contributing"><strong>Contributing</strong></a>
+</p>
 
-[![npm version](https://img.shields.io/npm/v/voice-form-fill)](https://www.npmjs.com/package/voice-form-fill)
-[![License](https://img.shields.io/npm/l/voice-form-fill)](LICENSE)
+<p align="center">
+  <a href="https://github.com/tinyxinxin/voice-form-fill/releases/latest"><img src="https://img.shields.io/github/v/release/tinyxinxin/voice-form-fill?color=1989fa" alt="Latest release"></a>
+  <a href="https://www.npmjs.com/package/voice-form-fill"><img src="https://img.shields.io/npm/v/voice-form-fill?color=1989fa" alt="npm version"></a>
+  <a href="https://github.com/tinyxinxin/voice-form-fill/actions"><img src="https://img.shields.io/badge/node-%3E%3D18-339933" alt="Node.js 18+"></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/npm/l/voice-form-fill?color=blue" alt="MIT License"></a>
+</p>
 
-[中文文档](./README.zh-CN.md)
+---
 
-## Features
+<p align="center">A lightweight Vue 3 component for filling forms with your voice or plain text. Speak naturally, let an LLM extract structured fields, and watch them fill in as the response streams back.</p>
 
-- **🎤 Voice Input** — Built-in Web Speech API (free, Chrome/Edge) + iFlytek ASR (Chinese optimized)
-- **🤖 Multi-LLM Support** — DeepSeek, OpenAI, and any OpenAI-compatible API (Ollama, vLLM, etc.)
-- **🧩 Pluggable Architecture** — Strategy pattern for LLM/STT adapters, easy to extend
-- **📦 Zero Dependencies** — Only Vue 3 as peer dependency, uses native browser APIs
-- **🎨 Beautiful UI** — Floating mic button, bottom panel with voice/text tabs, animations
-- **⚡ Streaming Response** — Real-time incremental field filling as LLM tokens arrive, with typewriter animation
-- **🔌 Framework-Agnostic Core** — Core extraction/filling logic works without Vue
-- **📘 Full TypeScript** — Complete type declarations included
+<p align="center">
+  <a href="./README.zh-CN.md">简体中文</a> ·
+  <a href="./README.md">English</a>
+</p>
+
+## Key Features
+
+1. 🎤 **Speech or text input** — Built-in Web Speech API (free, Chrome/Edge) and iFlytek ASR for Chinese, or use the text tab with any STT adapter.
+2. 🧩 **Pluggable adapters** — DeepSeek, OpenAI, and any OpenAI-compatible API such as Ollama or vLLM. Add your own LLM or speech adapter without touching the core.
+3. ⚡ **Streaming form fill** — Fields fill as model tokens arrive, with optional typewriter animation. Turn streaming off in the text tab for a regular request.
+4. 🛑 **Cancellable and observable** — Stop a fill by closing the panel, clicking Cancel, or unmounting. Errors surface through the `fill-error` event and the panel instead of being swallowed.
+5. 📝 **Flexible form data** — Use nested `childrenList` structures or a flat object. Flat fields update live while the model is still streaming.
+6. 🔌 **Framework-agnostic core** — Extraction, matching, and filling work without Vue, and full TypeScript declarations are included.
+7. 🎨 **Ready-made UI** — Floating mic button, bottom panel with voice and text tabs, speech preview before submission, and customizable slots.
+8. 📦 **Zero runtime dependencies** — Vue 3 is the only peer dependency; everything else uses native browser APIs.
 
 ## Quick Start
 
-### Installation
+### Install
 
 ```bash
 npm install voice-form-fill
@@ -31,7 +52,7 @@ npm install voice-form-fill
 ```vue
 <template>
   <div>
-    <!-- Your form fields here -->
+    <!-- Your form fields -->
     <input v-model="formData[0].childrenList[0].value" placeholder="Name" />
     <input v-model="formData[0].childrenList[1].value" placeholder="Phone" />
 
@@ -64,6 +85,17 @@ function onComplete(result) {
 </script>
 ```
 
+Try it locally with the included demo:
+
+```bash
+git clone https://github.com/tinyxinxin/voice-form-fill
+cd voice-form-fill
+pnpm install
+pnpm dev
+```
+
+Set `VITE_DEEPSEEK_API_KEY` in a local `.env` file for the demo. Never commit your key.
+
 ## Configuration
 
 ### LLM Adapters
@@ -82,7 +114,7 @@ function onComplete(result) {
   :llm-config="{ model: 'gpt-4o' }"
 />
 
-<!-- Ollama / Local Models -->
+<!-- Ollama / local models (API key optional) -->
 <VoiceFormFill
   llm-adapter="generic"
   api-key=""
@@ -114,6 +146,25 @@ function onComplete(result) {
 <VoiceFormFill stt-adapter="none" />
 ```
 
+## Supported Providers
+
+### LLM Services
+
+| Provider | Adapter | Notes |
+|----------|---------|-------|
+| DeepSeek | `deepseek` | Default; recommended for Chinese input |
+| OpenAI | `openai` | Any OpenAI chat model |
+| Ollama (self-hosted) | `generic` | API key may be empty |
+| vLLM, LocalAI, other OpenAI-compatible APIs | `generic` | Set `llmConfig.baseUrl` and `model` |
+
+### Speech-to-Text Services
+
+| Provider | Adapter | Notes |
+|----------|---------|-------|
+| Web Speech API | `web-speech` | Free; requires Chrome or Edge |
+| iFlytek ASR (Xunfei) | `xunfei` | Requires `appId` and `wsUrl` |
+| Text only | `none` | Opens directly on the text tab |
+
 ## Component API
 
 ### Props
@@ -126,9 +177,9 @@ function onComplete(result) {
 | `llmAdapter` | `'deepseek' \| 'openai' \| 'generic'` | `'deepseek'` | LLM provider |
 | `llmConfig` | `{ baseUrl?, model?, temperature?, maxTokens? }` | — | LLM options |
 | `sttAdapter` | `'web-speech' \| 'xunfei' \| 'none'` | `'web-speech'` | Speech-to-text provider |
-| `sttConfig` | `object` | — | STT options |
-| `textInput` | `boolean` | `true` | Show text input tab |
-| `visible` | `boolean` | `false` | Panel visibility (v-model supported) |
+| `sttConfig` | `object` | — | STT options (`lang`, `continuous`, `interimResults`, `xunfei`) |
+| `textInput` | `boolean` | `true` | Show the text input tab |
+| `visible` | `boolean` | `false` | Panel visibility (supports `v-model`) |
 | `debug` | `boolean` | `false` | Enable debug logging |
 
 ### Events
@@ -151,15 +202,15 @@ function onComplete(result) {
 
 ### Interaction and Error Handling
 
-- **Confirm before filling**: finalized speech stays editable in the voice tab until you click **Fill Form**.
-- **Cancellation**: closing the panel, unmounting the component, or clicking **Cancel** aborts the in-flight request and stops typewriter animations.
-- **Stream errors**: network, HTTP, invalid SSE, and JSON parse failures emit `fill-error` and show the error in the panel instead of returning a fake success.
-- **Live configuration**: changes to `apiKey`, `llmAdapter`, `llmConfig`, etc. apply to the next request without remounting.
-- **Non-streaming mode**: turn off the **Streaming** switch in the text tab to use the regular request path.
+- **Confirm before filling** — Finalized speech stays editable in the voice tab until you click **Fill Form**.
+- **Cancellation** — Closing the panel, unmounting the component, or clicking **Cancel** aborts the in-flight request and stops typewriter animations.
+- **Stream errors** — Network, HTTP, invalid SSE, and JSON parse failures emit `fill-error` and show the error in the panel instead of returning a fake success.
+- **Live configuration** — Changes to `apiKey`, `llmAdapter`, `llmConfig`, etc. apply to the next request without remounting.
+- **Non-streaming mode** — Turn off the **Streaming** switch in the text tab to use the regular request path.
 
 ### Debug Logging
 
-Enable detailed logs for troubleshooting using the `debug` prop or the `setDebug` API:
+Enable detailed logs for troubleshooting with the `debug` prop or the `setDebug` API:
 
 ```vue
 <!-- Component prop -->
@@ -174,7 +225,7 @@ setDebug(true)  // enable
 setDebug(false) // disable (default)
 ```
 
-All logs are prefixed with `[VoiceFormFill]` and include timing info for LLM calls, STT state changes, field extraction, matching, and filling details. Warnings and errors always print regardless of debug setting.
+All logs are prefixed with `[VoiceFormFill]` and include timing info for LLM calls, STT state changes, field extraction, matching, and filling details. Warnings and errors always print regardless of the debug setting.
 
 ## Advanced Usage
 
@@ -192,6 +243,17 @@ const { loading, result, error, execute } = useVoiceFormFill({
 
 // Fill via text
 await execute('Name is John, phone is 13800138000')
+```
+
+`llmAdapter`, `apiKey`, `baseUrl`, `model`, `temperature`, and `maxTokens` accept refs or getters and are read at invocation time. `onFieldFilled` reports each filled field, and the returned `cancel()` aborts the active request.
+
+```typescript
+const { loading, result, streamText, executeStream, cancel } = useVoiceFormFill({
+  llmAdapter: () => adapter.value,
+  apiKey: () => apiKey.value,
+  formData: () => formData,
+  onFieldFilled: (label, value) => console.log('Filled', label, value),
+})
 ```
 
 ### Using Core (Framework-Agnostic)
@@ -212,7 +274,7 @@ const result = await processVoiceFill(
 
 The core functions also accept `temperature`, `maxTokens`, `signal` (AbortSignal), and an `onFieldFilled(label, value)` callback. An already-aborted `signal` rejects with `AbortError`.
 
-#### Streaming (Real-Time Filling)
+### Streaming (Real-Time Filling)
 
 ```typescript
 import { processVoiceFillStream, DeepSeekAdapter } from 'voice-form-fill'
@@ -234,7 +296,7 @@ const result = await processVoiceFillStream(
 ### Custom LLM Adapter
 
 ```typescript
-import type { LLMAdapter, LLMCallOptions } from 'voice-form-fill'
+import type { LLMAdapter, LLMCallOptions, StreamCallbacks } from 'voice-form-fill'
 
 class MyCustomAdapter implements LLMAdapter {
   readonly name = 'my-adapter'
@@ -243,6 +305,7 @@ class MyCustomAdapter implements LLMAdapter {
 
   async call(options: LLMCallOptions): Promise<Record<string, unknown>> {
     // Your non-streaming implementation here
+    return {}
   }
 
   async callStream(
@@ -257,28 +320,7 @@ class MyCustomAdapter implements LLMAdapter {
 }
 ```
 
-`callStream` may return the final mapping or provide it through `callbacks.onComplete`. If neither is provided, the core tries to parse the accumulated `onToken` text. Only call `onField` once a field value is complete; nested objects/arrays are never filled partially mid-stream.
-
-### Composable cancellation and reactive config
-
-`llmAdapter`, `apiKey`, `baseUrl`, `model`, `temperature`, and `maxTokens` accept refs or getters and are read at invocation time. `onFieldFilled` reports each filled field, and the returned `cancel()` aborts the active request.
-
-```typescript
-const { loading, result, streamText, executeStream, cancel } = useVoiceFormFill({
-  llmAdapter: () => adapter.value,
-  apiKey: () => apiKey.value,
-  formData: () => formData,
-  onFieldFilled: (label, value) => console.log('Filled', label, value),
-})
-```
-
-### Development and tests
-
-```bash
-npm run typecheck
-npm run test
-npm run build
-```
+`callStream` may return the final mapping or provide it through `callbacks.onComplete`. If neither is provided, the core tries to parse the accumulated `onToken` text. Only call `onField` once a field value is complete; nested objects and arrays are never filled partially mid-stream.
 
 ## Browser Support
 
@@ -287,6 +329,29 @@ npm run build
 | Web Speech API | ✅ | ✅ | ✅ | ❌ |
 | iFlytek ASR | ✅ | ✅ | ✅ | ✅ |
 | Text Input | ✅ | ✅ | ✅ | ✅ |
+
+## Contributing
+
+Issues and Pull Requests are always welcome! Feel free to submit your changes to this project :)
+
+### How to Contribute
+
+You can contribute by reporting issues, reviewing pull requests, or improving documentation and examples. For new features, please open an Issue to discuss the approach first.
+
+### Development Environment
+
+This project uses `pnpm` for dependency management and `vitest` for tests. ESLint is not configured yet.
+
+```bash
+git clone https://github.com/tinyxinxin/voice-form-fill
+cd voice-form-fill
+pnpm install
+pnpm test
+pnpm run typecheck
+pnpm run build
+```
+
+For an editable live demo, run `pnpm dev` and add your key to `.env` as `VITE_DEEPSEEK_API_KEY`.
 
 ## License
 
