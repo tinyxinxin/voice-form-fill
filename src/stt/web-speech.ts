@@ -41,15 +41,23 @@ export class WebSpeechSTTAdapter implements STTAdapter {
     debug('WebSpeech starting, lang:', this.recognition.lang, 'continuous:', this.recognition.continuous)
 
     this.recognition.onstart = () => this.setState('recording')
-    this.recognition.onend = () => {
-      debug('WebSpeech onend, state:', this.sttState)
-      if (this.sttState === 'recording') this.setState('done')
-    }
     this.recognition.onerror = (event: any) => {
+      // no-speech / aborted 属于正常交互状态，不作为错误抛给用户
+      if (event.error === 'no-speech' || event.error === 'aborted') {
+        debug('WebSpeech ended without result:', event.error)
+        this.setState(event.error === 'aborted' ? 'idle' : 'done')
+        return
+      }
       this.emitError({
         code: event.error,
         message: `Speech recognition error: ${event.error}`,
       })
+    }
+    this.recognition.onend = () => {
+      debug('WebSpeech onend, state:', this.sttState)
+      if (this.sttState === 'recording' || this.sttState === 'requesting-mic') {
+        this.setState('done')
+      }
     }
     this.recognition.onresult = (event: any) => {
       let finalText = ''
@@ -62,8 +70,9 @@ export class WebSpeechSTTAdapter implements STTAdapter {
           interimText += result[0].transcript
         }
       }
-      if (finalText) this.resultCb?.(finalText, true)
-      else if (interimText) this.resultCb?.(interimText, false)
+      if (finalText || interimText) {
+        this.resultCb?.((finalText || interimText).trim(), Boolean(finalText))
+      }
     }
 
     this.setState('requesting-mic')
@@ -77,16 +86,23 @@ export class WebSpeechSTTAdapter implements STTAdapter {
 
   cancel(): void {
     debug('WebSpeech cancel')
+    // 先丢弃回调，再 abort，避免 onend 在取消后把状态改回 done/触发结果
+    this.resultCb = null
+    this.errorCb = null
+    this.stateCb = null
     this.recognition?.abort()
-    this.setState('idle')
+    this.sttState = 'idle'
   }
 
   destroy(): void {
     this.cancel()
+    if (this.recognition) {
+      this.recognition.onstart = null
+      this.recognition.onend = null
+      this.recognition.onerror = null
+      this.recognition.onresult = null
+    }
     this.recognition = null
-    this.resultCb = null
-    this.errorCb = null
-    this.stateCb = null
   }
 
   onResult(callback: (text: string, isFinal: boolean) => void): void {

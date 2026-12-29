@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite'
+import { defineConfig } from 'vitest/config'
 import vue from '@vitejs/plugin-vue'
 import dts from 'vite-plugin-dts'
 import { resolve } from 'path'
@@ -6,12 +6,19 @@ import { resolve } from 'path'
 export default defineConfig({
   plugins: [
     vue(),
-    dts({
-      insertTypesEntry: true,
-      include: ['src'],
-      exclude: ['src/**/*.spec.ts', 'src/**/*.test.ts', 'demo'],
-    }),
-  ],
+    // 仅在库构建时生成类型文件，避免测试阶段重复扫描声明。
+    !process.env.VITEST &&
+      dts({
+        insertTypesEntry: true,
+        include: ['src'],
+        exclude: ['src/**/*.spec.ts', 'src/**/*.test.ts', 'demo'],
+      }),
+  ].filter(Boolean),
+  test: {
+    environment: 'happy-dom',
+    include: ['src/**/*.test.ts'],
+    restoreMocks: true,
+  },
   build: {
     lib: {
       entry: resolve(__dirname, 'src/index.ts'),

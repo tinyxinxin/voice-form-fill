@@ -1,5 +1,9 @@
 import type { LLMAdapter, LLMCallOptions, StreamCallbacks } from './types'
-import { buildPrompt, parseJsonFromLLMResponse } from './types'
+import {
+  buildPrompt,
+  parseJsonFromLLMResponse,
+  resolveLLMCallOptions,
+} from './types'
 import { parseSSEStream } from './stream-parser'
 import { debug } from '../core/logger'
 
@@ -20,9 +24,9 @@ export class GenericLLMAdapter implements LLMAdapter {
       formStructure,
       userText,
       signal,
-      temperature = 0.1,
-      maxTokens = 2000,
-    } = options
+      temperature,
+      maxTokens,
+    } = resolveLLMCallOptions(options, this.defaultModel, this.defaultBaseUrl)
 
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
@@ -74,7 +78,7 @@ export class GenericLLMAdapter implements LLMAdapter {
   async callStream(
     options: LLMCallOptions,
     callbacks: StreamCallbacks
-  ): Promise<void> {
+  ): Promise<Record<string, unknown>> {
     const {
       apiKey,
       baseUrl,
@@ -82,9 +86,9 @@ export class GenericLLMAdapter implements LLMAdapter {
       formStructure,
       userText,
       signal,
-      temperature = 0.1,
-      maxTokens = 2000,
-    } = options
+      temperature,
+      maxTokens,
+    } = resolveLLMCallOptions(options, this.defaultModel, this.defaultBaseUrl)
 
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
@@ -124,6 +128,6 @@ export class GenericLLMAdapter implements LLMAdapter {
       )
     }
 
-    await parseSSEStream(response, callbacks)
+    return parseSSEStream(response, callbacks)
   }
 }

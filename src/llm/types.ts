@@ -29,8 +29,14 @@ export interface LLMAdapter {
   readonly defaultModel: string
   /** 非流式调用 */
   call(options: LLMCallOptions): Promise<Record<string, unknown>>
-  /** 流式调用，通过 callbacks 实时返回结果 */
-  callStream(options: LLMCallOptions, callbacks: StreamCallbacks): Promise<void>
+  /**
+   * 流式调用，通过 callbacks 实时返回结果。
+   * 实现可以在完成时返回完整 mapping；不返回时由 onComplete 或编排层兜底解析。
+   */
+  callStream(
+    options: LLMCallOptions,
+    callbacks: StreamCallbacks
+  ): Promise<Record<string, unknown> | void>
 }
 
 /**
@@ -60,20 +66,55 @@ export function buildPrompt(
 export function parseJsonFromLLMResponse(
   content: string
 ): Record<string, unknown> {
+  const ensureMapping = (value: unknown): Record<string, unknown> => {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+      throw new Error('LLM response must be a JSON object')
+    }
+    return value as Record<string, unknown>
+  }
+
   // 尝试直接解析
   try {
-    return JSON.parse(content)
+    return ensureMapping(JSON.parse(content))
   } catch {
     // 尝试从 markdown code block 中提取
     const codeMatch = content.match(/```(?:json)?\s*([\s\S]*?)\s*```/)
     if (codeMatch) {
-      return JSON.parse(codeMatch[1])
+      try {
+        return ensureMapping(JSON.parse(codeMatch[1]))
+      } catch {
+        // 继续尝试提取根 JSON 对象
+      }
     }
     // 尝试提取 JSON 对象
     const jsonMatch = content.match(/\{[\s\S]*\}/)
     if (jsonMatch) {
-      return JSON.parse(jsonMatch[0])
+      try {
+        return ensureMapping(JSON.parse(jsonMatch[0]))
+      } catch {
+        // 抛出下方带原始响应的错误
+      }
     }
     throw new Error(`Could not parse JSON from response:\n${content}`)
+  }
+}
+
+/** 去除地址末尾的斜杠，避免拼接出双斜杠路径 */
+export function normalizeBaseUrl(baseUrl: string): string {
+  return baseUrl.replace(/\/+$/, '')
+}
+
+/** 每次请求使用的 LLM 配置快照，避免组件 props 修改后仍沿用旧值 */
+export function resolveLLMCallOptions(
+  options: LLMCallOptions,
+  defaultModel: string,
+  defaultBaseUrl: string
+): LLMCallOptions {
+  return {
+    ...options,
+    baseUrl: normalizeBaseUrl(options.baseUrl || defaultBaseUrl),
+    model: options.model || defaultModel,
+    temperature: options.temperature ?? 0.1,
+    maxTokens: options.maxTokens ?? 2000,
   }
 }

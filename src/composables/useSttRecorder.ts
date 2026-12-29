@@ -1,4 +1,10 @@
-import { ref, onUnmounted, watch } from 'vue'
+import {
+  ref,
+  onUnmounted,
+  watch,
+  toValue,
+  type MaybeRefOrGetter,
+} from 'vue'
 import type { STTAdapter, STTState, STTError } from '../stt/types'
 import { WebSpeechSTTAdapter } from '../stt/web-speech'
 import { XunfeiSTTAdapter, type XunfeiSTTConfig } from '../stt/xunfei'
@@ -7,13 +13,13 @@ import { debug, warn } from '../core/logger'
 export type STTAdapterType = 'web-speech' | 'xunfei' | 'none'
 
 export interface UseSttRecorderOptions {
-  adapter: STTAdapterType
-  sttConfig?: {
+  adapter: MaybeRefOrGetter<STTAdapterType>
+  sttConfig?: MaybeRefOrGetter<{
     lang?: string
     continuous?: boolean
     interimResults?: boolean
     xunfei?: XunfeiSTTConfig
-  }
+  } | undefined>
   onText?: (text: string, isFinal: boolean) => void
   onError?: (error: STTError) => void
 }
@@ -25,12 +31,20 @@ export function useSttRecorder(options: UseSttRecorderOptions) {
 
   let sttAdapter: STTAdapter | null = null
 
+  function disposeAdapter(): void {
+    sttAdapter?.destroy()
+    sttAdapter = null
+    isRecording.value = false
+    interimText.value = ''
+    sttState.value = 'idle'
+  }
+
   function createAdapter(): STTAdapter | null {
-    switch (options.adapter) {
+    switch (toValue(options.adapter)) {
       case 'web-speech':
         return new WebSpeechSTTAdapter()
       case 'xunfei': {
-        const cfg = options.sttConfig?.xunfei
+        const cfg = toValue(options.sttConfig)?.xunfei
         if (!cfg?.appId || !cfg?.wsUrl) {
           warn('Xunfei adapter requires appId and wsUrl')
           return null
@@ -45,7 +59,9 @@ export function useSttRecorder(options: UseSttRecorderOptions) {
   }
 
   function start(): void {
-    debug('STT start, adapter:', options.adapter)
+    const adapterType = toValue(options.adapter)
+    debug('STT start, adapter:', adapterType)
+    disposeAdapter()
     sttAdapter = createAdapter()
     if (!sttAdapter) {
       options.onError?.({
@@ -66,30 +82,47 @@ export function useSttRecorder(options: UseSttRecorderOptions) {
     isRecording.value = true
     interimText.value = ''
 
-    sttAdapter.onStateChange((state) => {
+    const currentAdapter = sttAdapter
+    currentAdapter.onStateChange((state) => {
+      if (sttAdapter !== currentAdapter) return
       debug('STT state changed:', state)
       sttState.value = state
-    })
-
-    sttAdapter.onResult((text, isFinal) => {
-      debug('STT result:', isFinal ? 'FINAL' : 'interim', text)
-      interimText.value = text
-      options.onText?.(text, isFinal)
-      if (isFinal) {
+      if (state === 'done' || state === 'error' || state === 'idle') {
         isRecording.value = false
       }
     })
 
-    sttAdapter.onError((err) => {
+    currentAdapter.onResult((text, isFinal) => {
+      if (sttAdapter !== currentAdapter) return
+      debug('STT result:', isFinal ? 'FINAL' : 'interim', text)
+      interimText.value = isFinal ? '' : text
+      if (isFinal) {
+        isRecording.value = false
+        // 单次听写结束后释放识别器和麦克风，避免 continuous 模式在后台继续收音
+        disposeAdapter()
+      }
+      options.onText?.(text, isFinal)
+    })
+
+    currentAdapter.onError((err) => {
+      if (sttAdapter !== currentAdapter) return
       isRecording.value = false
+      sttState.value = 'error'
       options.onError?.(err)
     })
 
-    sttAdapter.start({
-      lang: options.sttConfig?.lang ?? 'zh-CN',
-      continuous: options.sttConfig?.continuous ?? true,
-      interimResults: options.sttConfig?.interimResults ?? true,
-    })
+    try {
+      const config = toValue(options.sttConfig)
+      currentAdapter.start({
+        lang: config?.lang ?? 'zh-CN',
+        continuous: config?.continuous ?? true,
+        interimResults: config?.interimResults ?? true,
+      })
+    } catch (err) {
+      disposeAdapter()
+      const message = err instanceof Error ? err.message : String(err)
+      options.onError?.({ code: 'START_FAILED', message, original: err })
+    }
   }
 
   function stop(): void {
@@ -100,23 +133,19 @@ export function useSttRecorder(options: UseSttRecorderOptions) {
 
   function cancel(): void {
     debug('STT cancel')
-    sttAdapter?.cancel()
-    isRecording.value = false
-    interimText.value = ''
+    disposeAdapter()
   }
 
   watch(
-    () => options.adapter,
+    () => toValue(options.adapter),
     () => {
-      debug('STT adapter changed:', options.adapter)
-      sttAdapter?.destroy()
-      sttAdapter = null
-      isRecording.value = false
+      debug('STT adapter changed:', toValue(options.adapter))
+      disposeAdapter()
     }
   )
 
   onUnmounted(() => {
-    sttAdapter?.destroy()
+    disposeAdapter()
   })
 
   return {
@@ -126,6 +155,6 @@ export function useSttRecorder(options: UseSttRecorderOptions) {
     start,
     stop,
     cancel,
-    isSupported: () => sttAdapter?.isSupported() ?? false,
+    isSupported: () => createAdapter()?.isSupported() ?? false,
   }
 }

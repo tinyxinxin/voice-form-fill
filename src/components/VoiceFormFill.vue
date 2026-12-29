@@ -1,14 +1,26 @@
 <template>
   <div class="vff-widget">
     <!-- 悬浮触发按钮 -->
-    <div
+    <slot
+      v-if="$slots.trigger"
+      name="trigger"
+      :toggle="togglePanel"
+      :recording="isRecording"
+      :visible="panelVisible"
+    />
+    <button
+      v-else
+      type="button"
       class="vff-trigger"
       :class="{ 'vff-recording': isRecording }"
+      :aria-label="isRecording ? 'Recording, open voice input' : 'Open voice form fill'"
+      :aria-expanded="panelVisible"
       @click="togglePanel"
     >
       <svg
         v-if="!isRecording"
         class="vff-trigger-icon"
+        aria-hidden="true"
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
@@ -22,7 +34,7 @@
         <line x1="8" y1="23" x2="16" y2="23" />
       </svg>
       <div v-else class="vff-pulse-ring" />
-    </div>
+    </button>
 
     <!-- 遮罩 -->
     <Transition name="vff-fade">
@@ -34,13 +46,20 @@
       <div v-if="panelVisible" class="vff-panel">
         <!-- Header -->
         <div class="vff-panel-header">
-          <span class="vff-panel-title">{{ title }}</span>
-          <span class="vff-panel-close" @click="togglePanel">&times;</span>
+          <slot name="header" :title="title" :close="closePanel">
+            <span class="vff-panel-title">{{ title }}</span>
+            <button
+              type="button"
+              class="vff-panel-close"
+              aria-label="Close"
+              @click="closePanel"
+            >&times;</button>
+          </slot>
         </div>
 
         <div class="vff-panel-body">
           <!-- API Key 缺失提示 -->
-          <div v-if="!apiKey" class="vff-hint">
+          <div v-if="!keyOptional && !apiKey" class="vff-hint">
             Please configure your LLM API Key
           </div>
 
@@ -75,7 +94,7 @@
           </div>
 
           <!-- 语音输入区域 -->
-          <div v-if="activeTab === 'voice'" class="vff-voice-area">
+          <div v-if="activeTab === 'voice' && sttAvailable" class="vff-voice-area">
             <div class="vff-voice-status">
               <span v-if="!isRecording" class="vff-voice-hint">
                 Tap the mic to start recording
@@ -89,9 +108,12 @@
             </div>
 
             <button
+              v-if="!userText.trim() && !loading"
+              type="button"
               class="vff-mic-btn"
               :class="{ recording: isRecording }"
-              :disabled="loading"
+              :aria-label="isRecording ? 'Stop recording' : 'Start recording'"
+              :aria-pressed="isRecording"
               @click="handleVoiceToggle"
             >
               <svg
@@ -117,31 +139,78 @@
                 <rect x="6" y="6" width="12" height="12" rx="2" />
               </svg>
             </button>
+
+            <!-- 语音转写后的确认区 -->
+            <div v-if="activeTab === 'voice' && (userText.trim() || loading)" class="vff-voice-confirm">
+              <textarea
+                v-model="userText"
+                class="vff-text-input"
+                :rows="3"
+                aria-label="Recognized text"
+                placeholder="Recognized text will appear here"
+                :disabled="loading"
+              />
+              <button
+                v-if="isRecording && !loading"
+                type="button"
+                class="vff-mic-btn recording"
+                aria-label="Stop recording"
+                @click="handleVoiceToggle"
+              >
+                <svg width="32" height="32" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <rect x="6" y="6" width="12" height="12" rx="2" />
+                </svg>
+              </button>
+              <button
+                v-if="!isRecording && !loading && userText.trim()"
+                type="button"
+                class="vff-cancel-btn"
+                @click="clearInput"
+              >Clear</button>
+              <button
+                type="button"
+                class="vff-submit-btn"
+                :disabled="loading || !userText.trim() || !canSubmit"
+                @click="handleTextSubmit"
+              >
+                <span v-if="loading" class="vff-spinner" aria-hidden="true" />
+                <span>{{ loading ? 'Filling...' : 'Fill Form' }}</span>
+              </button>
+            </div>
+          </div>
+
+          <div v-if="!sttAvailable && activeTab === 'voice'" class="vff-hint">
+            Speech recognition is disabled. Use text input or select an STT adapter.
+          </div>
+          <div v-if="!textInput && activeTab === 'text'" class="vff-hint">
+            Text input is disabled. Select a speech recognition adapter.
           </div>
 
           <!-- 文本输入区域 -->
           <textarea
-            v-if="activeTab === 'text'"
+            v-if="activeTab === 'text' && textInput"
             v-model="userText"
             class="vff-text-input"
             :rows="4"
+            aria-label="Text to fill the form"
             placeholder="Enter voice content, e.g., 'Name is John Smith, male, ID number is 420106199001011234'"
             :disabled="loading"
           />
 
           <!-- 提交按钮（文本模式） -->
           <button
-            v-if="activeTab === 'text'"
+            v-if="activeTab === 'text' && textInput"
+            type="button"
             class="vff-submit-btn"
-            :disabled="loading || !userText.trim() || !apiKey"
+            :disabled="loading || !userText.trim() || !canSubmit"
             @click="handleTextSubmit"
           >
-            <span v-if="loading" class="vff-spinner" />
+            <span v-if="loading" class="vff-spinner" aria-hidden="true" />
             <span>{{ loading ? 'Filling...' : 'Fill Form' }}</span>
           </button>
 
           <!-- 流式返回开关 -->
-          <label v-if="activeTab === 'text'" class="vff-stream-toggle">
+          <label v-if="activeTab === 'text' && textInput" class="vff-stream-toggle">
             <span class="vff-stream-toggle-label">Streaming</span>
             <input
               v-model="streamEnabled"
@@ -156,11 +225,20 @@
 
           <!-- 流式输出展示 -->
           <div v-if="streamText" class="vff-stream-output">
-            <div class="vff-stream-output-header">AI Stream Output</div>
+            <div class="vff-stream-output-header">
+              AI Stream Output
+              <button
+                v-if="loading"
+                type="button"
+                class="vff-cancel-btn"
+                @click="cancelFill"
+              >Cancel</button>
+            </div>
             <pre class="vff-stream-output-content">{{ streamText }}</pre>
           </div>
 
           <!-- 结果展示 -->
+          <slot name="result" :data="result" :success="result?.success ?? []" :failed="result?.failed ?? []" :loading="loading" :reset="reset">
           <div v-if="result" class="vff-result">
             <div v-if="result.success.length" class="vff-result-row">
               <span class="vff-result-label">Filled:</span>
@@ -179,6 +257,7 @@
               >{{ name }}</span>
             </div>
           </div>
+          </slot>
 
           <!-- 错误 -->
           <div v-if="error" class="vff-error">{{ error }}</div>
@@ -189,7 +268,7 @@
 </template>
 
 <script lang="ts" setup>
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, onUnmounted, toRef } from 'vue'
 import { DeepSeekAdapter } from '../llm/deepseek'
 import { OpenAIAdapter } from '../llm/openai'
 import { GenericLLMAdapter } from '../llm/generic'
@@ -203,7 +282,7 @@ import { setDebug } from '../core/logger'
 
 const props = withDefaults(
   defineProps<{
-    formData: Record<string, any>[]
+    formData: Record<string, any>[] | Record<string, any>
     apiKey: string
     title?: string
     llmAdapter?: 'deepseek' | 'openai' | 'generic'
@@ -251,6 +330,13 @@ watch(
   () => props.visible,
   (v) => {
     panelVisible.value = v
+    if (!v) {
+      cancelFill()
+      cancelRecording()
+      reset()
+      userText.value = ''
+      activeTab.value = 'voice'
+    }
   }
 )
 
@@ -263,11 +349,20 @@ watch(
   { immediate: true }
 )
 
-// Tab 状态
-const activeTab = ref<'voice' | 'text'>('voice')
-
 // STT 适配器是否可用
 const sttAvailable = computed(() => props.sttAdapter !== 'none')
+// Tab 状态
+const activeTab = ref<'voice' | 'text'>(sttAvailable.value ? 'voice' : 'text')
+const keyOptional = computed(() => props.llmAdapter === 'generic')
+const canSubmit = computed(() => keyOptional.value || Boolean(props.apiKey?.trim()))
+watch(
+  () => props.sttAdapter,
+  () => {
+    cancelRecording()
+    userText.value = ''
+    if (!sttAvailable.value) activeTab.value = 'text'
+  }
+)
 
 // LLM 适配器实例
 const adapter = computed<LLMAdapter>(() => {
@@ -285,9 +380,6 @@ const adapter = computed<LLMAdapter>(() => {
 // 文本输入
 const userText = ref('')
 
-// 表单数据访问器
-const getFormData = () => props.formData
-
 // 语音填充编排
 const {
   loading,
@@ -296,14 +388,19 @@ const {
   execute,
   executeStream,
   reset,
+  cancel: cancelFill,
   streamText,
-  streamEnabled,
 } = useVoiceFormFill({
-  llmAdapter: adapter.value,
-  apiKey: props.apiKey,
-  baseUrl: props.llmConfig?.baseUrl,
-  model: props.llmConfig?.model,
+  llmAdapter: adapter,
+  apiKey: toRef(props, 'apiKey'),
+  baseUrl: () => props.llmConfig?.baseUrl,
+  model: () => props.llmConfig?.model,
+  temperature: () => props.llmConfig?.temperature,
+  maxTokens: () => props.llmConfig?.maxTokens,
   formData: () => props.formData,
+  onFieldFilled: (label, value) => {
+    emit('field-filled', { label, value })
+  },
   onSuccess: (r) => {
     emit('fill-complete', r)
   },
@@ -311,6 +408,7 @@ const {
     emit('fill-error', msg)
   },
 })
+const streamEnabled = ref(true)
 
 // STT 录音
 const {
@@ -321,16 +419,12 @@ const {
   stop: stopRecording,
   cancel: cancelRecording,
 } = useSttRecorder({
-  adapter: props.sttAdapter,
-  sttConfig: props.sttConfig,
-  onText: async (text, isFinal) => {
-    if (isFinal) {
-      userText.value = text
-      activeTab.value = 'text'
-      if (text.trim() && props.apiKey) {
-        emit('fill-start')
-        await execute(text.trim())
-      }
+  adapter: () => props.sttAdapter,
+  sttConfig: () => props.sttConfig,
+  onText: (text, isFinal) => {
+    if (isFinal && text.trim()) {
+      // 保持语音标签页，转写后的文本由用户确认后再提交
+      userText.value = text.trim()
     }
   },
   onError: (err) => {
@@ -338,18 +432,34 @@ const {
   },
 })
 
-function togglePanel() {
-  panelVisible.value = !panelVisible.value
+function setPanelVisible(visible: boolean) {
+  if (panelVisible.value === visible) return
+  panelVisible.value = visible
   emit('update:visible', panelVisible.value)
   if (!panelVisible.value) {
+    cancelFill()
     cancelRecording()
     reset()
     userText.value = ''
-    activeTab.value = 'voice'
+    activeTab.value = sttAvailable.value ? 'voice' : 'text'
   }
 }
 
+function togglePanel() {
+  setPanelVisible(!panelVisible.value)
+}
+
+function closePanel() {
+  setPanelVisible(false)
+}
+
+function clearInput() {
+  userText.value = ''
+  reset()
+}
+
 async function handleVoiceToggle() {
+  if (loading.value || !sttAvailable.value) return
   if (isRecording.value) {
     stopRecording()
   } else {
@@ -358,14 +468,20 @@ async function handleVoiceToggle() {
 }
 
 async function handleTextSubmit() {
-  if (!userText.value.trim()) return
+  const text = userText.value.trim()
+  if (!text || !canSubmit.value || loading.value) return
   emit('fill-start')
   if (streamEnabled.value) {
-    await executeStream(userText.value.trim())
+    await executeStream(text)
   } else {
-    await execute(userText.value.trim())
+    await execute(text)
   }
 }
+
+onUnmounted(() => {
+  cancelFill()
+  cancelRecording()
+})
 </script>
 
 <style>
@@ -380,6 +496,8 @@ async function handleTextSubmit() {
 .vff-trigger {
   width: 54px;
   height: 54px;
+  padding: 0;
+  border: 0;
   border-radius: 50%;
   background: linear-gradient(135deg, #1989fa, #4080ff);
   color: #fff;
@@ -394,6 +512,16 @@ async function handleTextSubmit() {
 
 .vff-trigger:active {
   transform: scale(0.93);
+}
+
+.vff-trigger:focus-visible,
+.vff-mic-btn:focus-visible,
+.vff-submit-btn:focus-visible,
+.vff-cancel-btn:focus-visible,
+.vff-panel-close:focus-visible,
+.vff-tab:focus-visible {
+  outline: 2px solid #1989fa;
+  outline-offset: 2px;
 }
 
 .vff-trigger-icon {
@@ -585,6 +713,14 @@ async function handleTextSubmit() {
   cursor: not-allowed;
 }
 
+.vff-voice-confirm {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+
 /* 文本输入 */
 .vff-text-input {
   width: 100%;
@@ -717,9 +853,27 @@ async function handleTextSubmit() {
 }
 
 .vff-stream-output-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   font-size: 12px;
   color: #969799;
   margin-bottom: 4px;
+}
+
+.vff-cancel-btn {
+  padding: 4px 10px;
+  border: 1px solid #dcdee0;
+  border-radius: 6px;
+  background: #fff;
+  color: #646566;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.vff-cancel-btn:hover {
+  border-color: #1989fa;
+  color: #1989fa;
 }
 
 .vff-stream-output-content {

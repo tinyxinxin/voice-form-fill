@@ -1,17 +1,29 @@
-import { ref, computed } from 'vue'
+import {
+  ref,
+  computed,
+  getCurrentScope,
+  onScopeDispose,
+  toValue,
+  type MaybeRefOrGetter,
+} from 'vue'
 import type { LLMAdapter } from '../llm/types'
 import { processVoiceFill, processVoiceFillStream } from '../core/orchestrator'
 import type { FillResult } from '../core/types'
 import { debug, error } from '../core/logger'
+import { normalizeFormData } from '../core/form-data'
 
 export interface UseVoiceFormFillOptions {
-  llmAdapter: LLMAdapter
-  apiKey: string
-  baseUrl?: string
-  model?: string
-  formData: () => Record<string, any>[]
+  llmAdapter: MaybeRefOrGetter<LLMAdapter>
+  apiKey: MaybeRefOrGetter<string>
+  baseUrl?: MaybeRefOrGetter<string | undefined>
+  model?: MaybeRefOrGetter<string | undefined>
+  temperature?: MaybeRefOrGetter<number | undefined>
+  maxTokens?: MaybeRefOrGetter<number | undefined>
+  formData: () => Record<string, any>[] | Record<string, any>
   onSuccess?: (result: FillResult) => void
   onError?: (error: string) => void
+  /** 单个字段回填时触发 */
+  onFieldFilled?: (label: string, value: unknown) => void
 }
 
 export function useVoiceFormFill(options: UseVoiceFormFillOptions) {
@@ -19,6 +31,7 @@ export function useVoiceFormFill(options: UseVoiceFormFillOptions) {
   const result = ref<FillResult | null>(null)
   const err = ref<string | null>(null)
   const controller = ref<AbortController | null>(null)
+  let activeRun = 0
   /** 流式输出的原始文本 */
   const streamText = ref('')
   /** 是否启用流式返回，默认 true */
@@ -26,6 +39,41 @@ export function useVoiceFormFill(options: UseVoiceFormFillOptions) {
 
   const hasResult = computed(() => result.value !== null)
   const hasError = computed(() => err.value !== null)
+
+  function isAbortError(e: unknown): boolean {
+    return (
+      (e instanceof Error && e.name === 'AbortError') ||
+      (typeof DOMException !== 'undefined' &&
+        e instanceof DOMException &&
+        e.name === 'AbortError')
+    )
+  }
+
+  function commonOptions(signal: AbortSignal) {
+    const llmAdapter = toValue(options.llmAdapter)
+    return {
+      llmAdapter,
+      apiKey: toValue(options.apiKey),
+      baseUrl: toValue(options.baseUrl) ?? llmAdapter.defaultBaseUrl,
+      model: toValue(options.model) ?? llmAdapter.defaultModel,
+      temperature: toValue(options.temperature),
+      maxTokens: toValue(options.maxTokens),
+      signal,
+      onFieldFilled: options.onFieldFilled,
+    }
+  }
+
+  function handleError(e: unknown, action: string): null {
+    if (isAbortError(e)) {
+      debug(`useVoiceFormFill.${action} aborted`)
+      return null
+    }
+    const msg = e instanceof Error ? e.message : 'Unknown error'
+    err.value = msg
+    error(`useVoiceFormFill.${action} error:`, msg)
+    options.onError?.(msg)
+    return null
+  }
 
   async function execute(userText: string): Promise<FillResult | null> {
     if (loading.value || !userText.trim()) return null
@@ -35,63 +83,29 @@ export function useVoiceFormFill(options: UseVoiceFormFillOptions) {
     loading.value = true
     result.value = null
     err.value = null
+    streamText.value = ''
 
     const abortController = new AbortController()
     controller.value = abortController
+    const runId = ++activeRun
 
     try {
-      const raw = options.formData()
-      const formData = Array.isArray(raw) ? raw : [raw]
-      const allItems: Record<string, any>[] = []
-      let isFlat = false
-
-      formData.forEach((form) => {
-        if (form.childrenList?.length) {
-          allItems.push(...form.childrenList)
-        } else if (typeof form === 'object' && form !== null) {
-          // Flat object mode: auto-generate items from top-level keys
-          isFlat = true
-          const keys = Object.keys(form).filter(
-            (k) => typeof form[k] !== 'function'
-          )
-          keys.forEach((key) => {
-            allItems.push({
-              title: key,
-              componentType: '0',
-              value: form[key],
-              _flatKey: key,
-              _flatParent: form,
-            })
-          })
-        }
-      })
+      const { items: allItems, isFlat } = normalizeFormData(options.formData())
 
       debug(
-        'Flattened form data:',
+        'Normalized form data:',
         allItems.length,
-        'items from',
-        formData.length,
-        'forms',
+        'items',
         isFlat ? '(flat mode)' : ''
       )
 
-      const res = await processVoiceFill(userText, allItems, {
-        llmAdapter: options.llmAdapter,
-        apiKey: options.apiKey,
-        baseUrl: options.baseUrl ?? options.llmAdapter.defaultBaseUrl,
-        model: options.model ?? options.llmAdapter.defaultModel,
-        signal: abortController.signal,
-      })
+      const res = await processVoiceFill(
+        userText,
+        allItems,
+        commonOptions(abortController.signal)
+      )
 
-      // Sync flat object values back to the original object
-      if (isFlat) {
-        allItems.forEach((item) => {
-          if (item._flatParent && item._flatKey) {
-            item._flatParent[item._flatKey] = item.value
-          }
-        })
-      }
-
+      if (runId !== activeRun) return null
       result.value = res
       options.onSuccess?.(res)
 
@@ -102,18 +116,13 @@ export function useVoiceFormFill(options: UseVoiceFormFillOptions) {
       debug('useVoiceFormFill.execute complete, success:', res.success, 'failed:', res.failed)
       return res
     } catch (e: unknown) {
-      if (e instanceof DOMException && e.name === 'AbortError') {
-        debug('useVoiceFormFill.execute aborted')
-        return null
-      }
-      const msg = e instanceof Error ? e.message : 'Unknown error'
-      err.value = msg
-      error('useVoiceFormFill.execute error:', msg)
-      options.onError?.(msg)
-      return null
+      if (runId !== activeRun) return null
+      return handleError(e, 'execute')
     } finally {
-      loading.value = false
-      controller.value = null
+      if (runId === activeRun) {
+        loading.value = false
+        controller.value = null
+      }
     }
   }
 
@@ -133,66 +142,29 @@ export function useVoiceFormFill(options: UseVoiceFormFillOptions) {
 
     const abortController = new AbortController()
     controller.value = abortController
+    const runId = ++activeRun
 
     try {
-      const raw = options.formData()
-      const formData = Array.isArray(raw) ? raw : [raw]
-      const allItems: Record<string, any>[] = []
-      let isFlat = false
-
-      formData.forEach((form) => {
-        if (form.childrenList?.length) {
-          allItems.push(...form.childrenList)
-        } else if (typeof form === 'object' && form !== null) {
-          isFlat = true
-          const keys = Object.keys(form).filter(
-            (k) => typeof form[k] !== 'function'
-          )
-          keys.forEach((key) => {
-            allItems.push({
-              title: key,
-              componentType: '0',
-              value: form[key],
-              _flatKey: key,
-              _flatParent: form,
-            })
-          })
-        }
-      })
+      const { items: allItems, isFlat } = normalizeFormData(options.formData())
 
       debug(
-        'Flattened form data:',
+        'Normalized form data:',
         allItems.length,
-        'items from',
-        formData.length,
-        'forms',
+        'items',
         isFlat ? '(flat mode)' : ''
       )
 
       const res = await processVoiceFillStream(
         userText,
         allItems,
-        {
-          llmAdapter: options.llmAdapter,
-          apiKey: options.apiKey,
-          baseUrl: options.baseUrl ?? options.llmAdapter.defaultBaseUrl,
-          model: options.model ?? options.llmAdapter.defaultModel,
-          signal: abortController.signal,
-        },
+        commonOptions(abortController.signal),
         (chunk) => {
           streamText.value += chunk
         },
         false // streaming already provides visual progress, no extra typewriter needed
       )
 
-      if (isFlat) {
-        allItems.forEach((item) => {
-          if (item._flatParent && item._flatKey) {
-            item._flatParent[item._flatKey] = item.value
-          }
-        })
-      }
-
+      if (runId !== activeRun) return null
       result.value = res
       options.onSuccess?.(res)
 
@@ -208,31 +180,37 @@ export function useVoiceFormFill(options: UseVoiceFormFillOptions) {
       )
       return res
     } catch (e: unknown) {
-      if (e instanceof DOMException && e.name === 'AbortError') {
-        debug('useVoiceFormFill.executeStream aborted')
-        return null
-      }
-      const msg = e instanceof Error ? e.message : 'Unknown error'
-      err.value = msg
-      error('useVoiceFormFill.executeStream error:', msg)
-      options.onError?.(msg)
-      return null
+      if (runId !== activeRun) return null
+      return handleError(e, 'executeStream')
     } finally {
-      loading.value = false
-      controller.value = null
+      if (runId === activeRun) {
+        loading.value = false
+        controller.value = null
+      }
     }
   }
 
   function cancel(): void {
     debug('useVoiceFormFill.cancel')
     controller.value?.abort()
+    controller.value = null
+    activeRun++
     loading.value = false
+    streamText.value = ''
   }
 
   function reset(): void {
     debug('useVoiceFormFill.reset')
     result.value = null
     err.value = null
+    streamText.value = ''
+  }
+
+  // 组件卸载时中止在途请求，避免回调继续修改已销毁的表单
+  if (getCurrentScope()) {
+    onScopeDispose(() => {
+      cancel()
+    })
   }
 
   return {

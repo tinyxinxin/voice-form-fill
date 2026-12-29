@@ -120,8 +120,8 @@ function onComplete(result) {
 
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
-| `formData` | `Record<string, any>[]` | — | Form data array with `childrenList` |
-| `apiKey` | `string` | — | LLM API key |
+| `formData` | `Record<string, any>[] \| Record<string, any>` | — | Form data with `childrenList` or a flat object; flat fields update live |
+| `apiKey` | `string` | — | LLM API key; optional for local `generic` models |
 | `title` | `string` | `'Voice Form Fill'` | Panel title |
 | `llmAdapter` | `'deepseek' \| 'openai' \| 'generic'` | `'deepseek'` | LLM provider |
 | `llmConfig` | `{ baseUrl?, model?, temperature?, maxTokens? }` | — | LLM options |
@@ -138,16 +138,24 @@ function onComplete(result) {
 | `fill-start` | — | Fill process started |
 | `fill-complete` | `{ success: string[], failed: string[] }` | Fill completed |
 | `fill-error` | `string` | Error message |
-| `field-filled` | `{ label: string, value: unknown }` | Individual field filled |
+| `field-filled` | `{ label: string, value: unknown }` | Individual field filled (streaming and non-streaming) |
 | `update:visible` | `boolean` | Panel visibility changed |
 
 ### Slots
 
 | Slot | Props | Description |
 |------|-------|-------------|
-| `trigger` | `{ toggle, recording }` | Custom trigger button |
-| `header` | `{ title, close }` | Custom panel header |
-| `result` | `{ success, failed, loading }` | Custom result display |
+| `trigger` | `{ toggle, recording, visible }` | Replaces the default trigger button |
+| `header` | `{ title, close }` | Replaces the default panel header |
+| `result` | `{ data, success, failed, loading, reset }` | Replaces the default result display; `data` is `{ success, failed } \| null` |
+
+### Interaction and Error Handling
+
+- **Confirm before filling**: finalized speech stays editable in the voice tab until you click **Fill Form**.
+- **Cancellation**: closing the panel, unmounting the component, or clicking **Cancel** aborts the in-flight request and stops typewriter animations.
+- **Stream errors**: network, HTTP, invalid SSE, and JSON parse failures emit `fill-error` and show the error in the panel instead of returning a fake success.
+- **Live configuration**: changes to `apiKey`, `llmAdapter`, `llmConfig`, etc. apply to the next request without remounting.
+- **Non-streaming mode**: turn off the **Streaming** switch in the text tab to use the regular request path.
 
 ### Debug Logging
 
@@ -202,6 +210,8 @@ const result = await processVoiceFill(
 // result: { success: ['Name', 'Phone'], failed: [] }
 ```
 
+The core functions also accept `temperature`, `maxTokens`, `signal` (AbortSignal), and an `onFieldFilled(label, value)` callback. An already-aborted `signal` rejects with `AbortError`.
+
 #### Streaming (Real-Time Filling)
 
 ```typescript
@@ -238,13 +248,36 @@ class MyCustomAdapter implements LLMAdapter {
   async callStream(
     options: LLMCallOptions,
     callbacks: StreamCallbacks
-  ): Promise<void> {
+  ): Promise<Record<string, unknown> | void> {
     // Your streaming implementation here
     callbacks.onToken?.('partial chunk')
     callbacks.onField?.('label', 'value')
     callbacks.onComplete?.({ /* final mapping */ })
   }
 }
+```
+
+`callStream` may return the final mapping or provide it through `callbacks.onComplete`. If neither is provided, the core tries to parse the accumulated `onToken` text. Only call `onField` once a field value is complete; nested objects/arrays are never filled partially mid-stream.
+
+### Composable cancellation and reactive config
+
+`llmAdapter`, `apiKey`, `baseUrl`, `model`, `temperature`, and `maxTokens` accept refs or getters and are read at invocation time. `onFieldFilled` reports each filled field, and the returned `cancel()` aborts the active request.
+
+```typescript
+const { loading, result, streamText, executeStream, cancel } = useVoiceFormFill({
+  llmAdapter: () => adapter.value,
+  apiKey: () => apiKey.value,
+  formData: () => formData,
+  onFieldFilled: (label, value) => console.log('Filled', label, value),
+})
+```
+
+### Development and tests
+
+```bash
+npm run typecheck
+npm run test
+npm run build
 ```
 
 ## Browser Support

@@ -31,6 +31,7 @@ export class XunfeiSTTAdapter implements STTAdapter {
   private errorCb: ((error: STTError) => void) | null = null
   private stateCb: ((state: STTState) => void) | null = null
   private sttState: STTState = 'idle'
+  private sessionId = 0
 
   // 音频缓冲区
   private audioData = {
@@ -113,6 +114,8 @@ export class XunfeiSTTAdapter implements STTAdapter {
 
   start(_options?: STTStartOptions): void {
     debug('Xunfei start')
+    this.cancel()
+    const sessionId = ++this.sessionId
     if (!this.isSupported()) {
       this.emitError({
         code: 'NOT_SUPPORTED',
@@ -141,11 +144,26 @@ export class XunfeiSTTAdapter implements STTAdapter {
     navigator.mediaDevices
       .getUserMedia(mediaOptions)
       .then((stream) => {
+        if (sessionId !== this.sessionId) {
+          stream.getTracks().forEach((track) => track.stop())
+          return
+        }
         this.mediaStream = stream
-        this.initAudioCapture(stream)
-        this.connectWebSocket()
+        try {
+          this.initAudioCapture(stream)
+          this.connectWebSocket(sessionId)
+        } catch (err) {
+          this.cancel()
+          const message = err instanceof Error ? err.message : String(err)
+          this.emitError({
+            code: 'AUDIO_INIT_FAILED',
+            message: `Failed to initialize audio capture: ${message}`,
+            original: err,
+          })
+        }
       })
       .catch((err) => {
+        if (sessionId !== this.sessionId) return
         const msg = JSON.stringify(err.message || err.name || err)
         switch (err.message || err.name) {
           case 'PERMISSION_DENIED':
@@ -179,34 +197,47 @@ export class XunfeiSTTAdapter implements STTAdapter {
   stop(): void {
     debug('Xunfei stop')
     this.scriptProcessor?.disconnect()
+    this.scriptProcessor = null
+    // 停止录音后立即释放麦克风与 AudioContext；WebSocket 仍可接收最后一段识别结果。
+    this.cleanupAudio()
     if (this.ws) {
       // 发送结束帧
-      this.ws.send(
-        JSON.stringify({
-          data: {
-            status: 2,
-            format: 'audio/L16;rate=16000',
-            encoding: 'raw',
-            audio: '',
-          },
-        })
-      )
+      if (this.ws.readyState === WebSocket.OPEN) {
+        this.ws.send(
+          JSON.stringify({
+            data: {
+              status: 2,
+              format: 'audio/L16;rate=16000',
+              encoding: 'raw',
+              audio: '',
+            },
+          })
+        )
+      }
     }
   }
 
   cancel(): void {
     debug('Xunfei cancel')
-    if (this.ws) {
-      this.ws.close()
-      this.ws = null
-    }
+    this.sessionId++
     this.scriptProcessor?.disconnect()
+    this.scriptProcessor = null
+    if (this.ws) {
+      const ws = this.ws
+      this.ws = null
+      ws.onopen = null
+      ws.onmessage = null
+      ws.onclose = null
+      ws.onerror = null
+      ws.close()
+    }
     this.cleanupAudio()
-    this.setState('idle')
+    this.sttState = 'idle'
   }
 
   destroy(): void {
     this.cancel()
+    this.sttState = 'idle'
     this.resultCb = null
     this.errorCb = null
     this.stateCb = null
@@ -272,12 +303,13 @@ export class XunfeiSTTAdapter implements STTAdapter {
     this.scriptProcessor.connect(this.audioContext.destination)
   }
 
-  private connectWebSocket(): void {
+  private connectWebSocket(sessionId: number): void {
     const { appId, wsUrl, lang, accent, vadEos } = this.config
 
     this.ws = new WebSocket(wsUrl)
 
     this.ws.onopen = () => {
+      if (sessionId !== this.sessionId || !this.ws) return
       debug('Xunfei WebSocket connected')
       // 发送初始化参数
       const params = {
@@ -301,16 +333,27 @@ export class XunfeiSTTAdapter implements STTAdapter {
     }
 
     this.ws.onmessage = (e) => {
+      if (sessionId !== this.sessionId) return
       this.renderResult(e.data)
     }
 
-    this.ws.onclose = () => {
+    this.ws.onclose = (event) => {
+      if (sessionId !== this.sessionId) return
+      const wasActive = this.sttState === 'recording' || this.sttState === 'requesting-mic'
       this.ws = null
       this.scriptProcessor?.disconnect()
+      this.scriptProcessor = null
       this.cleanupAudio()
+      if (wasActive && event.code !== 1000) {
+        this.emitError({
+          code: 'NETWORK_ERROR',
+          message: `Xunfei WebSocket closed unexpectedly (${event.code})`,
+        })
+      }
     }
 
     this.ws.onerror = () => {
+      if (sessionId !== this.sessionId) return
       this.emitError({
         code: 'NETWORK_ERROR',
         message: 'Network disconnected',
@@ -319,9 +362,21 @@ export class XunfeiSTTAdapter implements STTAdapter {
   }
 
   private renderResult(resultData: string): void {
-    const jsonData = JSON.parse(resultData)
+    let jsonData: any
+    try {
+      jsonData = JSON.parse(resultData)
+    } catch (err) {
+      this.cancel()
+      this.emitError({
+        code: 'INVALID_RESPONSE',
+        message: 'Failed to parse iFlytek recognition response',
+        original: err,
+      })
+      return
+    }
 
     if (jsonData.data && jsonData.data.result) {
+      if (this.sttState === 'requesting-mic') this.setState('recording')
       const data = jsonData.data.result
       let str = ''
       const ws = data.ws
@@ -343,9 +398,13 @@ export class XunfeiSTTAdapter implements STTAdapter {
 
     if (jsonData.code === 0 && jsonData.data?.status === 2) {
       debug('Xunfei recognition done')
+      const finalText = this.resultTextTemp || this.resultText
+      this.scriptProcessor?.disconnect()
+      this.scriptProcessor = null
+      this.cleanupAudio()
       this.ws?.close()
-      this.resultCb?.(this.resultTextTemp || this.resultText, true)
       this.setState('done')
+      this.resultCb?.(finalText, true)
     }
 
     if (jsonData.code !== 0) {
@@ -388,8 +447,9 @@ export class XunfeiSTTAdapter implements STTAdapter {
       this.mediaStream = null
     }
     if (this.audioContext) {
-      this.audioContext.close()
+      const context = this.audioContext
       this.audioContext = null
+      void context.close().catch(() => {})
     }
     this.audioData.clear()
   }

@@ -120,8 +120,8 @@ function onComplete(result) {
 
 | 属性 | 类型 | 默认值 | 说明 |
 |------|------|--------|------|
-| `formData` | `Record<string, any>[]` | — | 表单数据（含 childrenList） |
-| `apiKey` | `string` | — | LLM API Key |
+| `formData` | `Record<string, any>[] \| Record<string, any>` | — | 表单数据，支持 `childrenList` 嵌套结构或扁平对象；扁平对象会实时写回 |
+| `apiKey` | `string` | — | LLM API Key；使用 `generic` 本地模型时可留空 |
 | `title` | `string` | `'语音填表'` | 面板标题 |
 | `llmAdapter` | `'deepseek' \| 'openai' \| 'generic'` | `'deepseek'` | LLM 提供商 |
 | `llmConfig` | `{ baseUrl?, model?, temperature?, maxTokens? }` | — | LLM 配置选项 |
@@ -138,16 +138,24 @@ function onComplete(result) {
 | `fill-start` | — | 填充开始 |
 | `fill-complete` | `{ success: string[], failed: string[] }` | 填充完成 |
 | `fill-error` | `string` | 错误信息 |
-| `field-filled` | `{ label: string, value: unknown }` | 单个字段已填充 |
+| `field-filled` | `{ label: string, value: unknown }` | 单个字段已填充（流式/非流式均会触发） |
 | `update:visible` | `boolean` | 面板可见性变化 |
 
 ### 插槽
 
 | 插槽 | 参数 | 说明 |
 |------|------|------|
-| `trigger` | `{ toggle, recording }` | 自定义触发按钮 |
-| `header` | `{ title, close }` | 自定义面板头部 |
-| `result` | `{ success, failed, loading }` | 自定义结果展示 |
+| `trigger` | `{ toggle, recording, visible }` | 替换默认触发按钮（使用自定义 trigger 时不再渲染默认按钮） |
+| `header` | `{ title, close }` | 替换默认面板头部 |
+| `result` | `{ data, success, failed, loading, reset }` | 替换默认结果展示，`data` 为 `{ success, failed } \| null` |
+
+### 交互与错误处理
+
+- **确认后填充**：语音转写完成后，文本会保留在语音标签页的可编辑框中，点击 **Fill Form** 才会发起填充。
+- **取消请求**：关闭面板、卸载组件或点击流式输出区的 **Cancel** 会中止在途请求，并停止打字机动画。
+- **流式错误**：网络错误、HTTP 错误、无效 SSE 或无法解析的 JSON 会通过 `fill-error` 事件和界面错误提示反馈，不会伪装成成功结果。
+- **动态配置**：修改 `apiKey`、`llmAdapter`、`llmConfig` 等属性后，下一次请求立即使用新配置，无需重新挂载组件。
+- **非流式模式**：文本模式下关闭 **Streaming** 开关即可使用非流式填充。
 
 ### 调试日志
 
@@ -202,6 +210,8 @@ const result = await processVoiceFill(
 // result: { success: ['姓名', '手机号'], failed: [] }
 ```
 
+核心函数额外支持 `temperature`、`maxTokens`、`signal`（AbortSignal）和 `onFieldFilled(label, value)` 回调。传入已中止的 `signal` 会抛出 `AbortError`。
+
 #### 流式填充（实时回填）
 
 ```typescript
@@ -237,13 +247,36 @@ class MyCustomAdapter implements LLMAdapter {
   async callStream(
     options: LLMCallOptions,
     callbacks: StreamCallbacks
-  ): Promise<void> {
+  ): Promise<Record<string, unknown> | void> {
     // 在这里实现流式调用逻辑
     callbacks.onToken?.('partial chunk')
     callbacks.onField?.('label', 'value')
     callbacks.onComplete?.({ /* 最终结果 */ })
   }
 }
+```
+
+`callStream` 可以返回完整 mapping，也可以通过 `callbacks.onComplete` 提供。若两者都未提供，核心层会尝试解析已收到的 `onToken` 文本。`onField` 只应在字段值完整后触发；嵌套对象/数组不会在流中途被部分回填。
+
+### 组合式 API 的取消与响应式配置
+
+`useVoiceFormFill` 的 `llmAdapter`、`apiKey`、`baseUrl`、`model`、`temperature`、`maxTokens` 均支持 ref 或 getter，并在每次执行时读取最新值。新增 `onFieldFilled` 回调，返回的 `cancel()` 会中止当前请求。
+
+```typescript
+const { loading, result, streamText, executeStream, cancel } = useVoiceFormFill({
+  llmAdapter: () => adapter.value,
+  apiKey: () => apiKey.value,
+  formData: () => formData,
+  onFieldFilled: (label, value) => console.log('已回填', label, value),
+})
+```
+
+### 开发与测试
+
+```bash
+npm run typecheck
+npm run test
+npm run build
 ```
 
 ## 浏览器支持
